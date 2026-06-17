@@ -70,6 +70,10 @@ export interface DashboardResponse {
   unread_messages: number;
   health_metrics: {
     blood_type?: string;
+    bmi?: string;
+    blood_pressure?: string;
+    hba1c?: number | null;
+    hba1c_tested_at?: string | null;
     total_appointments: number;
     active_medications: number;
     unread_messages: number;

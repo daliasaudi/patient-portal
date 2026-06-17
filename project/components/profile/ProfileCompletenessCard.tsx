@@ -13,6 +13,7 @@ import {
 import { CandyCard } from '../dashboard/CandyCard';
 import { DF } from '../../constants/DashboardColors';
 import type { DashboardPalette } from '../../constants/DashboardColors';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
 
 type Props = {
   D: DashboardPalette;
@@ -44,6 +45,7 @@ function StatusRow({
   iconColor,
   iconBg,
   done,
+  onPress,
 }: {
   D: DashboardPalette;
   s: ReturnType<typeof createStyles>;
@@ -52,9 +54,11 @@ function StatusRow({
   iconColor: string;
   iconBg: string;
   done: boolean;
+  onPress?: () => void;
 }) {
+  const Row = onPress ? Pressable : View;
   return (
-    <View style={[s.row, !done && s.rowPending]}>
+    <Row style={[s.row, !done && s.rowPending]} onPress={onPress}>
       <View style={s.rowLeft}>
         <View style={[s.rowIcon, { backgroundColor: iconBg }]}>
           <Icon size={15} color={iconColor} />
@@ -71,11 +75,13 @@ function StatusRow({
           {done ? 'Complete' : 'Pending'}
         </Text>
       </View>
-    </View>
+    </Row>
   );
 }
 
 export function ProfileCompletenessCard({ D, pct, labPending, onUploadLab }: Props) {
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const handleUploadLab = onUploadLab ?? navigateToLabUpload;
   const s = useMemo(() => createStyles(D), [D]);
 
   const colorFor = (key: string) => {
@@ -114,16 +120,17 @@ export function ProfileCompletenessCard({ D, pct, labPending, onUploadLab }: Pro
                   iconColor={colorFor(section.key)}
                   iconBg={ICON_BG[section.colorKey]}
                   done={done}
+                  onPress={section.key === 'lab' && !done ? handleUploadLab : undefined}
                 />
               </React.Fragment>
             );
           })}
         </View>
 
-        {labPending && onUploadLab ? (
+        {labPending ? (
           <Pressable
             style={({ pressed }) => [s.uploadBtn, pressed && s.uploadBtnPressed]}
-            onPress={onUploadLab}
+            onPress={handleUploadLab}
           >
             <ScanLine size={16} color={D.onPrimary} />
             <Text style={s.uploadBtnText}>Upload your lab results</Text>

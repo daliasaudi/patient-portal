@@ -8,7 +8,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  useWindowDimensions,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,16 +27,15 @@ import { showToast } from '../components/ToastProvider';
 import { AuthColors as C, AuthFont as F } from '../constants/AuthColors';
 import { AuthBrandPanel } from '../components/auth/AuthBrandPanel';
 import { AuthTextField } from '../components/auth/AuthTextField';
+import { textInputInnerStyle } from '../utils/textInputStyles';
 import { resolveOnboardingRoute } from '../utils/resolveOnboardingRoute';
 import { authService } from '../services/authService';
-
-const SPLIT_BREAKPOINT = 900;
+import { useResponsive } from '../hooks/useResponsive';
 
 export default function RegisterScreen() {
   const { register } = useAuth();
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const isSplit = width >= SPLIT_BREAKPOINT;
+  const { isSplit } = useResponsive();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -308,6 +306,7 @@ const styles = StyleSheet.create({
     fontFamily: F.medium,
     fontSize: 15,
     color: C.onSurface,
+    ...textInputInnerStyle,
   },
   primaryBtn: {
     height: 56,

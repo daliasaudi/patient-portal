@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, ScanLine } from 'lucide-react-native';
 import { apiClient } from '../../config/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { showToast } from '../../components/ToastProvider';
@@ -22,8 +22,12 @@ import {
   type ExtractedLabField,
   type LabFieldKey,
 } from '../../utils/labOnboarding';
+import { formatLabFieldValue, parseLabFieldValue } from '../../utils/labOcrConstants';
 import { ALCOHOL_LABELS, DIET_QUALITY_OPTIONS, SMOKING_LABELS } from '../../utils/featureEnums';
 import { useOnboardingNav } from '../../utils/useOnboardingNav';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
+import { useResponsive } from '../../hooks/useResponsive';
+import { onboardingScrollContent } from '../../utils/responsiveStyles';
 
 const FONT = { medium: 'DMSans_500Medium', bold: 'DMSans_700Bold' };
 
@@ -92,6 +96,8 @@ export default function HealthFeaturesScreen() {
   const router = useRouter();
   const { user, refreshUser } = useAuth();
   const { goBack, canGoBack, stepInfo } = useOnboardingNav('health-features');
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const { isMd } = useResponsive();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [isPartial, setIsPartial] = useState(false);
@@ -105,6 +111,7 @@ export default function HealthFeaturesScreen() {
     systolic_bp: '',
     diastolic_bp: '',
     heart_rate: '',
+    hba1c: '',
   });
   const [labLocked, setLabLocked] = useState<Record<LabFieldKey, boolean>>({
     cholesterol_total: false,
@@ -114,6 +121,7 @@ export default function HealthFeaturesScreen() {
     systolic_bp: false,
     diastolic_bp: false,
     heart_rate: false,
+    hba1c: false,
   });
 
   const [smoking, setSmoking] = useState<(typeof SMOKING_OPTIONS)[number]>('never');
@@ -132,7 +140,6 @@ export default function HealthFeaturesScreen() {
   const [cardiovascular, setCardiovascular] = useState(false);
   const [dietQuality, setDietQuality] = useState<string | null>(null);
   const [stressLevel, setStressLevel] = useState('3');
-  const [hba1c, setHba1c] = useState('');
   const [hematocrit, setHematocrit] = useState('');
 
   useEffect(() => {
@@ -151,7 +158,7 @@ export default function HealthFeaturesScreen() {
           for (const field of LAB_OCR_FIELDS) {
             const cell = extracted[field.key] as ExtractedLabField | undefined;
             if (cell?.value != null) {
-              next[field.key] = String(Math.round(cell.value));
+              next[field.key] = formatLabFieldValue(field.key, cell.value);
               locked[field.key] = true;
             }
           }
@@ -249,7 +256,9 @@ export default function HealthFeaturesScreen() {
         weight_kg: Number(weightKg),
         waist_cm: Number(waistCm),
         hip_cm: Number(hipCm),
-        hba1c: hba1c.trim() ? Number(hba1c) : null,
+        hba1c: !isPartial && labValues.hba1c.trim()
+          ? parseLabFieldValue('hba1c', labValues.hba1c)
+          : null,
         hematocrit: hematocrit.trim() ? Number(hematocrit) : null,
         partial: isPartial,
       };
@@ -315,7 +324,7 @@ export default function HealthFeaturesScreen() {
         <View style={styles.headerBtn} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, onboardingScrollContent(isMd)]}>
         {isPartial ? (
           <>
             <Text style={styles.sectionTitle}>Your demographics</Text>
@@ -336,8 +345,12 @@ export default function HealthFeaturesScreen() {
               ))}
             </View>
             <Text style={styles.sectionHint}>
-              Lab tests and vitals are skipped for now. You can upload results later from your dashboard.
+              Lab tests and vitals are skipped for now. You can upload results now or later from your dashboard.
             </Text>
+            <Pressable style={styles.uploadNowBtn} onPress={() => void navigateToLabUpload()}>
+              <ScanLine size={16} color={C.onPrimary} />
+              <Text style={styles.uploadNowText}>Upload lab results now</Text>
+            </Pressable>
           </>
         ) : (
           <>
@@ -420,8 +433,7 @@ export default function HealthFeaturesScreen() {
         {whr ? <Text style={styles.calc}>Waist-to-hip ratio: {whr}</Text> : null}
 
         <Text style={styles.sectionTitle}>Additional labs (optional)</Text>
-        <Text style={styles.sectionHint}>HbA1c and hematocrit feed the complications model if you have them.</Text>
-        <NumField label="HbA1c" value={hba1c} onChange={setHba1c} unit="%" />
+        <Text style={styles.sectionHint}>Hematocrit only — HbA1c is captured from your lab report above for self-monitoring.</Text>
         <NumField label="Hematocrit" value={hematocrit} onChange={setHematocrit} unit="%" />
 
         <Text style={styles.sectionTitle}>Medical history</Text>
@@ -471,7 +483,7 @@ const styles = StyleSheet.create({
   },
   headerBtn: { width: 40, height: 40 },
   headerTitle: { fontFamily: FONT.bold, fontSize: 17, color: C.onSurface },
-  scroll: { padding: 20, paddingBottom: 120, gap: 10, maxWidth: 560, alignSelf: 'center', width: '100%' },
+  scroll: { gap: 10 },
   sectionTitle: {
     fontFamily: FONT.bold,
     fontSize: 18,
@@ -480,6 +492,18 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   sectionHint: { fontFamily: FONT.medium, fontSize: 13, color: C.onSurfaceVariant, marginBottom: 8 },
+  uploadNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: C.primary,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    marginBottom: 16,
+  },
+  uploadNowText: { fontFamily: FONT.bold, fontSize: 14, color: C.onPrimary },
   field: { gap: 4, marginBottom: 6 },
   fieldLabel: { fontFamily: FONT.bold, fontSize: 13, color: C.onSurfaceVariant },
   input: {

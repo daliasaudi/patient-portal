@@ -7,7 +7,6 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  useWindowDimensions,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,20 +19,20 @@ import { resolveOnboardingRoute } from '../utils/resolveOnboardingRoute';
 import { authService } from '../services/authService';
 import { AuthColors as C, AuthFont as F } from '../constants/AuthColors';
 import { AuthBrandPanel } from '../components/auth/AuthBrandPanel';
+import { textInputInnerStyle } from '../utils/textInputStyles';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 import { makeRedirectUri } from 'expo-auth-session';
+import { useResponsive } from '../hooks/useResponsive';
 
 WebBrowser.maybeCompleteAuthSession();
 
 const GOOGLE_CLIENT_ID = '784519257059-3pa0ibn4ege37ii6spbo7csdkav7srh0.apps.googleusercontent.com';
-const SPLIT_BREAKPOINT = 900;
 
 export default function LoginScreen() {
   const { login, loginWithGoogle } = useAuth();
   const router = useRouter();
-  const { width, height } = useWindowDimensions();
-  const isSplit = width >= SPLIT_BREAKPOINT;
+  const { isSplit, height } = useResponsive();
   const isCompact = !isSplit || height < 760;
 
   const redirectUri = makeRedirectUri({ path: 'auth' });
@@ -330,6 +329,7 @@ const styles = StyleSheet.create({
     fontFamily: F.medium,
     fontSize: 15,
     color: C.onSurface,
+    ...textInputInnerStyle,
   },
   inputCompact: {
     fontSize: 14,

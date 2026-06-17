@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  useWindowDimensions,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,8 +17,8 @@ import { DiabetesCareHubBrand } from '../brand/DiabetesCareHubBrand';
 import { MobileMenuButton } from './MobileMenuButton';
 import { createSidebarStyles } from './MobileNavDrawer';
 import { ThemeToggleButton } from './ThemeToggleButton';
-
-const SIDEBAR_BREAKPOINT = 1024;
+import { useResponsive } from '../../hooks/useResponsive';
+import { CONTENT_MAX } from '../../utils/breakpoints';
 
 type Props = {
   activeNavId: VitalisNavId;
@@ -44,11 +43,10 @@ export function VitalisShell({
   children,
 }: Props) {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { showSidebar, isMd, horizontalPadding } = useResponsive();
   const D = useD();
   const styles = useDashboardStyles(createShellStyles);
   const sidebarStyles = useMemo(() => StyleSheet.create(createSidebarStyles(D)), [D]);
-  const showSidebar = width >= SIDEBAR_BREAKPOINT;
   const firstName = userName.split(' ')[0] || userName;
   const initials = userName
     .split(' ')
@@ -133,11 +131,11 @@ export function VitalisShell({
             </View>
 
             {disableScroll ? (
-              <View style={styles.contentFill}>{children}</View>
+              <View style={[styles.contentFill, { padding: horizontalPadding }]}>{children}</View>
             ) : (
               <ScrollView
                 style={styles.scroll}
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[styles.scrollContent, { padding: horizontalPadding }]}
                 showsVerticalScrollIndicator={false}
                 refreshControl={
                   onRefresh ? (
@@ -213,11 +211,10 @@ function createShellStyles(D: DashboardPalette) {
     },
     avatarLetter: { fontFamily: DF.bold, fontSize: 12, color: D.secondary },
     scroll: { flex: 1 },
-    contentFill: { flex: 1, padding: 16, maxWidth: 1280, width: '100%', alignSelf: 'center' as const },
+    contentFill: { flex: 1, maxWidth: CONTENT_MAX.shell, width: '100%', alignSelf: 'center' as const },
     scrollContent: {
-      padding: 20,
       gap: 20,
-      maxWidth: 1280,
+      maxWidth: CONTENT_MAX.shell,
       width: '100%',
       alignSelf: 'center' as const,
       paddingBottom: 40,

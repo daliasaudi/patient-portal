@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Pressable,
   ActivityIndicator,
-  useWindowDimensions,
   Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -35,6 +34,8 @@ import { useD } from '../../hooks/useDashboardTheme';
 import { createDashboardScreenTheme } from '../../hooks/dashboardScreenTheme';
 import { VitalisShell } from './VitalisShell';
 import { Report, PatientHistory, Checkup } from '../../services/recordsService';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
+import { useResponsive } from '../../hooks/useResponsive';
 
 type Section = 'history' | 'checkups' | 'reports';
 
@@ -57,7 +58,7 @@ type Props = {
   onRefresh?: () => void;
   onRetry?: () => void;
   onLogout?: () => void;
-  onUpload: () => void;
+  onUpload?: () => void;
   onExportAll: () => void;
   onViewHistory: (item: PatientHistory) => void;
   onViewCheckup: (item: Checkup) => void;
@@ -365,10 +366,11 @@ export function VitalisRecordsScreen({
   uploadModal,
 }: Props) {
   const router = useRouter();
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const handleUpload = onUpload ?? navigateToLabUpload;
   const D = useD();
   const s = useMemo(() => StyleSheet.create(createStyles(D)), [D]);
-  const { width } = useWindowDimensions();
-  const isWide = width >= 768;
+  const { isWide } = useResponsive();
   const firstName = userName.split(' ')[0] || userName;
 
   const activeFilters =
@@ -468,6 +470,10 @@ export function VitalisRecordsScreen({
           <FileText size={48} color={D.onSurfaceVariant} />
           <Text style={s.mutedText}>No reports available.</Text>
           <Text style={s.mutedSub}>Medical records will appear here once added to your account.</Text>
+          <Pressable style={s.emptyUploadBtn} onPress={handleUpload}>
+            <Upload size={16} color={D.onPrimary} />
+            <Text style={s.emptyUploadBtnText}>Upload Lab Test</Text>
+          </Pressable>
         </View>
       );
     }
@@ -496,6 +502,7 @@ export function VitalisRecordsScreen({
     onDownloadReport,
     onShareReport,
     onRetry,
+    handleUpload,
     router,
     D,
     s,
@@ -523,7 +530,7 @@ export function VitalisRecordsScreen({
             <Text style={s.pageTitle}>Medical Records</Text>
             <Text style={s.pageSub}>Hello {firstName}, all your health records in one place</Text>
           </View>
-          <Pressable style={s.uploadBtn} onPress={onUpload}>
+          <Pressable style={s.uploadBtn} onPress={handleUpload}>
             <Upload size={16} color={D.onPrimary} />
             <Text style={s.uploadBtnText}>Upload Lab Test</Text>
           </Pressable>
@@ -703,6 +710,17 @@ function createStyles(D: DashboardPalette) {
   centered: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 12 },
   mutedText: { fontFamily: DF.medium, fontSize: 14, color: D.onSurfaceVariant, textAlign: 'center' },
   mutedSub: { fontFamily: DF.medium, fontSize: 12, color: D.onSurfaceVariant, textAlign: 'center' },
+  emptyUploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    backgroundColor: D.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  emptyUploadBtnText: { fontFamily: DF.bold, fontSize: 13, color: D.onPrimary },
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',

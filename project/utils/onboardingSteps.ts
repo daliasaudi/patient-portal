@@ -85,6 +85,39 @@ export function buildOnboardingSteps(
   return steps;
 }
 
+/** Risk-check path (is_diabetic_path === false): 3 user-facing steps. */
+const RISK_PATH_TOTAL = 3;
+const RISK_PATH_LAB_GROUP: OnboardingStepSlug[] = [
+  'diabetic-path',
+  'lab-choice',
+  'lab-upload',
+  'lab-review',
+];
+
+function isRiskCheckPath(user: User | null): boolean {
+  return user?.is_diabetic_path === false;
+}
+
+function getRiskPathStepInfo(slug: OnboardingStepSlug): {
+  step: number;
+  total: number;
+  percent: number;
+  label: string;
+} {
+  let step = 2;
+  if (slug === 'demographics') step = 1;
+  else if (slug === 'health-features') step = 3;
+  else if (!RISK_PATH_LAB_GROUP.includes(slug)) step = 1;
+
+  const total = RISK_PATH_TOTAL;
+  return {
+    step,
+    total,
+    percent: (step / total) * 100,
+    label: `Step ${step} of ${total}`,
+  };
+}
+
 export function getCanonicalStepIndex(
   user: User | null,
   progress?: OnboardingProgress | null
@@ -127,6 +160,10 @@ export function getOnboardingStepInfo(
   progress: OnboardingProgress | null | undefined,
   slug: OnboardingStepSlug
 ): { step: number; total: number; percent: number; label: string } {
+  if (isRiskCheckPath(user)) {
+    return getRiskPathStepInfo(slug);
+  }
+
   const steps = buildOnboardingSteps(user, progress);
   const idx = steps.indexOf(slug);
   const step = idx >= 0 ? idx + 1 : 1;

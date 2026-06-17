@@ -1,17 +1,22 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useRef } from 'react';
 import { Alert, Linking } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLogoutAndRedirect } from '../../hooks/useLogoutAndRedirect';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
 import { appointmentsService, Appointment } from '../../services/appointmentsService';
 import { VitalisAppointmentsScreen } from '../../components/vitalis/VitalisAppointmentsScreen';
 import { AppointmentBookingModal } from '../../components/appointments/AppointmentBookingModal';
+import { APPOINTMENTS_BOOK_PARAM } from '../../utils/navigateToAppointments';
 
 export default function AppointmentsScreen() {
   const { isAuthenticated, isLoading: authIsLoading, user } = useAuth();
   const handleLogout = useLogoutAndRedirect();
+  const navigateToLabUpload = useNavigateToLabUpload();
   const router = useRouter();
+  const { book } = useLocalSearchParams<{ book?: string }>();
+  const handledBookRef = useRef<string | null>(null);
 
   const [currentSubTab, setCurrentSubTab] = useState<'upcoming' | 'past' | 'canceled' | 'schedule'>('upcoming');
   const [bookingVisible, setBookingVisible] = useState(false);
@@ -71,8 +76,10 @@ export default function AppointmentsScreen() {
     try {
       const data = await appointmentsService.getAllAppointments();
       setAppointments(data);
+      setError(null);
     } catch (e: any) {
-      setError(e?.message || 'Failed to load appointments. Using demo data.');
+      const message = e?.message || 'Could not reach the server. Showing saved demo appointments.';
+      setError(message);
       setAppointments(mockAppointments);
     } finally {
       setIsLoading(false);
@@ -113,6 +120,20 @@ export default function AppointmentsScreen() {
     setBookingStep(1);
     setBookingVisible(true);
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (book !== '1') {
+        handledBookRef.current = null;
+        return;
+      }
+      if (handledBookRef.current === '1') return;
+      handledBookRef.current = '1';
+      setCurrentSubTab('schedule');
+      openBooking();
+      router.setParams({ [APPOINTMENTS_BOOK_PARAM]: undefined } as never);
+    }, [book, openBooking, router]),
+  );
 
   const handleCancel = async (id: number) => {
     try {
@@ -205,11 +226,14 @@ export default function AppointmentsScreen() {
       const appointmentDateTime = new Date(`${selectedDate}T${hour24.toString().padStart(2, '0')}:${minutes}:00`);
       const isoDateTime = appointmentDateTime.toISOString();
 
+      const providerLocation =
+        providers.find((p) => p.name === selectedProvider)?.location || 'To be provided';
+
       if (selectedAppointmentId) {
         if (isAuthenticated) {
           await appointmentsService.updateAppointment(selectedAppointmentId, {
             appointment_date: isoDateTime,
-            location: visitMode === 'telehealth' ? 'Telehealth' : undefined,
+            location: visitMode === 'telehealth' ? 'Telehealth' : providerLocation,
             appointment_type: appointmentType,
             notes: reason,
           });
@@ -226,12 +250,13 @@ export default function AppointmentsScreen() {
           doctor_name: selectedProvider,
           appointment_date: isoDateTime,
           duration: 30,
-          location: visitMode === 'telehealth' ? 'Telehealth' : undefined,
+          location: visitMode === 'telehealth' ? 'Telehealth' : providerLocation,
           appointment_type: appointmentType,
           notes: reason,
         });
         setAppointments((prev) => [created, ...prev]);
-        fetchAppointments();
+        setError(null);
+        await fetchAppointments();
       } else {
         const newId = Math.max(0, ...appointments.map((a) => a.id)) + 1;
         setAppointments((prev) => [
@@ -318,7 +343,7 @@ export default function AppointmentsScreen() {
           labUploadPending={Boolean(user?.lab_upload_pending)}
           onUploadLabBeforeAppointment={() => {
             setBookingVisible(false);
-            router.push('/onboarding/lab-upload' as never);
+            void navigateToLabUpload();
           }}
         />
       }

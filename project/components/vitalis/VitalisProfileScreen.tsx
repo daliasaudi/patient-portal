@@ -42,6 +42,9 @@ import { VitalisShell } from './VitalisShell';
 import { DatePicker } from '../DatePicker';
 import { PasswordStrength } from '../PasswordStrength';
 import { ProfileCompletenessCard } from '../profile/ProfileCompletenessCard';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
+import { useResponsive, centeredMaxWidth } from '../../hooks/useResponsive';
+import { CONTENT_MAX } from '../../utils/breakpoints';
 
 export type ProfileData = {
   name: string;
@@ -222,6 +225,9 @@ export function VitalisProfileScreen({
   onUploadLab,
 }: Props) {
   const D = useD();
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const handleUploadLab = onUploadLab ?? navigateToLabUpload;
+  const { isMd } = useResponsive();
   const s = useMemo(() => StyleSheet.create(createStyles(D)), [D]);
 
   return (
@@ -233,7 +239,7 @@ export function VitalisProfileScreen({
       refreshing={isRefreshing}
       onRefresh={onRefresh}
     >
-      <View style={s.page}>
+      <View style={[s.page, centeredMaxWidth(CONTENT_MAX.shell)]}>
         <View style={s.pageHead}>
           <View>
             <Text style={s.pageTitle}>Profile</Text>
@@ -276,7 +282,8 @@ export function VitalisProfileScreen({
               </Pressable>
             </CandyCard>
 
-            <View>
+            <View style={isMd ? s.sectionGrid : undefined}>
+            <View style={isMd ? s.sectionGridCol : undefined}>
               <SectionLabel>Personal Information</SectionLabel>
               <CandyCard style={s.sectionCard}>
                 <InfoRow
@@ -314,15 +321,19 @@ export function VitalisProfileScreen({
             </View>
 
             {profileCompletenessPct != null ? (
+              <View style={isMd ? s.sectionGridCol : undefined}>
               <ProfileCompletenessCard
                 D={D}
                 pct={profileCompletenessPct}
                 labPending={Boolean(labUploadPending)}
-                onUploadLab={onUploadLab}
+                onUploadLab={handleUploadLab}
               />
+              </View>
             ) : null}
+            </View>
 
-            <View>
+            <View style={isMd ? s.sectionGrid : undefined}>
+            <View style={isMd ? s.sectionGridCol : undefined}>
               <SectionLabel>Appearance</SectionLabel>
               <CandyCard style={s.sectionCard}>
                 <MenuRow
@@ -340,7 +351,7 @@ export function VitalisProfileScreen({
               </CandyCard>
             </View>
 
-            <View>
+            <View style={isMd ? s.sectionGridCol : undefined}>
               <SectionLabel>Security</SectionLabel>
               <CandyCard style={s.sectionCard}>
                 <MenuRow
@@ -360,6 +371,7 @@ export function VitalisProfileScreen({
                   right={isConnectingGoogle ? <ActivityIndicator size="small" color={D.primary} /> : <Text style={s.menuArrow}>›</Text>}
                 />
               </CandyCard>
+            </View>
             </View>
 
             <View>
@@ -387,8 +399,8 @@ export function VitalisProfileScreen({
       </View>
 
       <Modal visible={editModalVisible} animationType="slide" transparent>
-        <View style={s.modalBackdrop}>
-          <View style={s.modalCard}>
+        <View style={[s.modalBackdrop, isMd && s.modalBackdropWide]}>
+          <View style={[s.modalCard, isMd && s.modalCardWide]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Edit Profile</Text>
               <Pressable onPress={onCloseEditModal} style={s.modalClose}>
@@ -467,8 +479,8 @@ export function VitalisProfileScreen({
       </Modal>
 
       <Modal visible={passwordModalVisible} animationType="slide" transparent>
-        <View style={s.modalBackdrop}>
-          <View style={s.modalCard}>
+        <View style={[s.modalBackdrop, isMd && s.modalBackdropWide]}>
+          <View style={[s.modalCard, isMd && s.modalCardWide]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Change Password</Text>
               <Pressable onPress={onClosePasswordModal} style={s.modalClose}>
@@ -544,6 +556,8 @@ export function VitalisProfileScreen({
 function createStyles(D: DashboardPalette) {
   return {
   page: { gap: 16, paddingBottom: 24 },
+  sectionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' },
+  sectionGridCol: { flex: 1, minWidth: 280, gap: 16 },
   pageHead: { marginBottom: 4 },
   pageTitle: { fontFamily: DF.bold, fontSize: 22, color: D.onSurface },
   pageSub: { fontFamily: DF.medium, fontSize: 12, color: D.onSurfaceVariant, marginTop: 2 },
@@ -609,7 +623,9 @@ function createStyles(D: DashboardPalette) {
     fontSize: 13,
     color: D.onSurface,
     textAlign: 'right',
-    maxWidth: '50%',
+    flex: 1,
+    minWidth: 0,
+    maxWidth: '60%',
   },
   divider: { height: 1, backgroundColor: 'rgba(220,200,224,0.45)', marginHorizontal: 14 },
   menuRow: {
@@ -669,6 +685,7 @@ function createStyles(D: DashboardPalette) {
     justifyContent: 'center',
     padding: 20,
   },
+  modalBackdropWide: { padding: 24 },
   modalCard: {
     backgroundColor: D.surface,
     borderRadius: 24,
@@ -677,6 +694,7 @@ function createStyles(D: DashboardPalette) {
     borderWidth: 1,
     borderColor: 'rgba(224,64,160,0.08)',
   },
+  modalCardWide: { maxWidth: CONTENT_MAX.modal, width: '100%', alignSelf: 'center' },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',

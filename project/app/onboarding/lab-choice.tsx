@@ -6,7 +6,6 @@ import {
   ScrollView,
   Pressable,
   Platform,
-  useWindowDimensions,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,6 +18,7 @@ import { showToast } from '../../components/ToastProvider';
 import { resolveOnboardingRoute } from '../../utils/resolveOnboardingRoute';
 import { useOnboardingNav } from '../../utils/useOnboardingNav';
 import { LabChoiceColors as C } from '../../constants/LabOnboardingColors';
+import { useResponsive } from '../../hooks/useResponsive';
 
 const FONT = {
   medium: 'DMSans_500Medium',
@@ -30,9 +30,8 @@ type Choice = 'yes' | 'no' | null;
 export default function LabChoiceScreen() {
   const router = useRouter();
   const { refreshUser } = useAuth();
-  const { width } = useWindowDimensions();
+  const { isSm: isWide } = useResponsive();
   const { goBack, canGoBack, stepInfo } = useOnboardingNav('lab-choice');
-  const isWide = width >= 640;
 
   const [choice, setChoice] = useState<Choice>(null);
   const [submitting, setSubmitting] = useState(false);

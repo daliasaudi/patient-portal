@@ -5,6 +5,9 @@ import { useRouter } from 'expo-router';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLogoutAndRedirect } from '../../hooks/useLogoutAndRedirect';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
+import { useNavigateToBookAppointment } from '../../hooks/useNavigateToAppointments';
+import { navigateToBookAppointment } from '../../utils/navigateToAppointments';
 import { recordsService, Report, PatientHistory, Checkup } from '../../services/recordsService';
 import { VitalisRecordsScreen } from '../../components/vitalis/VitalisRecordsScreen';
 import { DF, DashboardPalette } from '../../constants/DashboardColors';
@@ -157,6 +160,8 @@ function DetailsModal({
 export default function RecordsScreen() {
   const { isAuthenticated, isLoading: authIsLoading, user } = useAuth();
   const handleLogout = useLogoutAndRedirect();
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const goToBookAppointment = useNavigateToBookAppointment();
   const router = useRouter();
 
   const [currentSection, setCurrentSection] = useState<'history' | 'checkups' | 'reports'>('history');
@@ -250,7 +255,7 @@ export default function RecordsScreen() {
           }
           break;
         case 'schedule':
-          router.push('/(tabs)/appointments');
+          navigateToBookAppointment(router);
           break;
         case 'correct':
           router.push('/(tabs)/chatbot');
@@ -317,7 +322,7 @@ export default function RecordsScreen() {
       onRefresh={handleRefresh}
       onRetry={fetchData}
       onLogout={handleLogout}
-      onUpload={() => router.push('/onboarding/lab-upload' as never)}
+      onUpload={navigateToLabUpload}
       onExportAll={() => Alert.alert('Export', 'Exporting all records...')}
       onViewHistory={(item) => {
         setModalData({ data: item, type: 'history' });
@@ -331,7 +336,7 @@ export default function RecordsScreen() {
         setModalData({ data: item, type: 'report' });
         setModalVisible(true);
       }}
-      onScheduleCheckup={() => router.push('/(tabs)/appointments')}
+      onScheduleCheckup={goToBookAppointment}
       onDownloadReport={async (item) => {
         try {
           await Linking.openURL(item.url);

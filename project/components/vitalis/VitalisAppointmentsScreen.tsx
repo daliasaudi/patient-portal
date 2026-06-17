@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Pressable,
   ActivityIndicator,
-  useWindowDimensions,
   Alert,
   Share,
 } from 'react-native';
@@ -32,6 +31,7 @@ import { useD } from '../../hooks/useDashboardTheme';
 import { createDashboardScreenTheme } from '../../hooks/dashboardScreenTheme';
 import { VitalisShell } from './VitalisShell';
 import { Appointment } from '../../services/appointmentsService';
+import { useResponsive } from '../../hooks/useResponsive';
 
 type SubTab = 'upcoming' | 'past' | 'canceled' | 'schedule';
 
@@ -286,8 +286,7 @@ export function VitalisAppointmentsScreen({
   const router = useRouter();
   const D = useD();
   const s = useMemo(() => StyleSheet.create(createStyles(D)), [D]);
-  const { width } = useWindowDimensions();
-  const isWide = width >= 768;
+  const { isWide } = useResponsive();
   const firstName = userName.split(' ')[0] || userName;
 
   const accentColors = [D.primary, D.secondary, D.tertiary];
@@ -322,21 +321,7 @@ export function VitalisAppointmentsScreen({
         </View>
       );
     }
-    if (error) {
-      return (
-        <View style={s.centered}>
-          <AlertTriangle size={48} color={D.error} />
-          <Text style={s.mutedText}>{error}</Text>
-          {onRetry && (
-            <Pressable style={s.primaryBtn} onPress={onRetry}>
-              <RefreshCw size={16} color={D.onPrimary} />
-              <Text style={s.primaryBtnText}>Retry</Text>
-            </Pressable>
-          )}
-        </View>
-      );
-    }
-    if (isLoading) {
+    if (isLoading && upcoming.length === 0 && past.length === 0 && canceled.length === 0) {
       return (
         <View style={s.centered}>
           <ActivityIndicator size="large" color={D.primary} />
@@ -345,80 +330,99 @@ export function VitalisAppointmentsScreen({
       );
     }
 
-    if (currentSubTab === 'upcoming') {
-      if (upcoming.length === 0) {
-        return (
-          <View style={s.centered}>
-            <CalendarClock size={48} color={D.onSurfaceVariant} />
-            <Text style={s.mutedText}>No upcoming appointments. Book one now!</Text>
-            <Pressable style={s.primaryBtn} onPress={onScheduleNew}>
-              <Plus size={18} color={D.onPrimary} />
-              <Text style={s.primaryBtnText}>Schedule New</Text>
+    const tabContent = (() => {
+      if (currentSubTab === 'upcoming') {
+        if (upcoming.length === 0) {
+          return (
+            <View style={s.centered}>
+              <CalendarClock size={48} color={D.onSurfaceVariant} />
+              <Text style={s.mutedText}>No upcoming appointments. Book one now!</Text>
+              <Pressable style={s.primaryBtn} onPress={onScheduleNew}>
+                <Plus size={18} color={D.onPrimary} />
+                <Text style={s.primaryBtnText}>Schedule New</Text>
+              </Pressable>
+            </View>
+          );
+        }
+        return upcoming.map((appt, i) => (
+          <AppointmentCard
+            key={appt.id}
+            appointment={appt}
+            accentColor={accentColors[i % accentColors.length]}
+            showReminder
+            onReschedule={() => onReschedule(appt.id)}
+            onCancel={() => onCancel(appt.id)}
+            onJoin={onJoinTelehealth}
+            onShare={() => handleShare(appt)}
+          />
+        ));
+      }
+
+      if (currentSubTab === 'past') {
+        if (past.length === 0) {
+          return (
+            <View style={s.centered}>
+              <History size={48} color={D.onSurfaceVariant} />
+              <Text style={s.mutedText}>No past appointments found.</Text>
+            </View>
+          );
+        }
+        return past.map((appt) => (
+          <AppointmentCard
+            key={appt.id}
+            appointment={{ ...appt, status: 'Completed' }}
+            accentColor={D.onSurfaceVariant}
+          />
+        ));
+      }
+
+      if (currentSubTab === 'canceled') {
+        if (canceled.length === 0) {
+          return (
+            <View style={s.centered}>
+              <XCircle size={48} color={D.onSurfaceVariant} />
+              <Text style={s.mutedText}>No cancelled appointments.</Text>
+            </View>
+          );
+        }
+        return canceled.map((appt) => (
+          <View key={appt.id}>
+            <AppointmentCard appointment={appt} accentColor={D.error} />
+            <Pressable style={s.rebookBtn} onPress={onBookFollowUp}>
+              <Plus size={16} color={D.onPrimary} />
+              <Text style={s.rebookBtnText}>Rebook Now</Text>
             </Pressable>
           </View>
-        );
+        ));
       }
-      return upcoming.map((appt, i) => (
-        <AppointmentCard
-          key={appt.id}
-          appointment={appt}
-          accentColor={accentColors[i % accentColors.length]}
-          showReminder
-          onReschedule={() => onReschedule(appt.id)}
-          onCancel={() => onCancel(appt.id)}
-          onJoin={onJoinTelehealth}
-          onShare={() => handleShare(appt)}
-        />
-      ));
-    }
 
-    if (currentSubTab === 'past') {
-      if (past.length === 0) {
-        return (
-          <View style={s.centered}>
-            <History size={48} color={D.onSurfaceVariant} />
-            <Text style={s.mutedText}>No past appointments found.</Text>
-          </View>
-        );
-      }
-      return past.map((appt, i) => (
-        <AppointmentCard
-          key={appt.id}
-          appointment={{ ...appt, status: 'Completed' }}
-          accentColor={D.onSurfaceVariant}
-        />
-      ));
-    }
-
-    if (currentSubTab === 'canceled') {
-      if (canceled.length === 0) {
-        return (
-          <View style={s.centered}>
-            <XCircle size={48} color={D.onSurfaceVariant} />
-            <Text style={s.mutedText}>No cancelled appointments.</Text>
-          </View>
-        );
-      }
-      return canceled.map((appt) => (
-        <View key={appt.id}>
-          <AppointmentCard appointment={appt} accentColor={D.error} />
-          <Pressable style={s.rebookBtn} onPress={onBookFollowUp}>
-            <Plus size={16} color={D.onPrimary} />
-            <Text style={s.rebookBtnText}>Rebook Now</Text>
+      return (
+        <View style={s.centered}>
+          <Calendar size={48} color={D.primary} />
+          <Text style={s.mutedText}>Book a new appointment with your care team</Text>
+          <Pressable style={s.primaryBtn} onPress={onScheduleNew}>
+            <Plus size={18} color={D.onPrimary} />
+            <Text style={s.primaryBtnText}>New Appointment</Text>
           </Pressable>
         </View>
-      ));
-    }
+      );
+    })();
 
     return (
-      <View style={s.centered}>
-        <Calendar size={48} color={D.primary} />
-        <Text style={s.mutedText}>Book a new appointment with your care team</Text>
-        <Pressable style={s.primaryBtn} onPress={onScheduleNew}>
-          <Plus size={18} color={D.onPrimary} />
-          <Text style={s.primaryBtnText}>New Appointment</Text>
-        </Pressable>
-      </View>
+      <>
+        {error ? (
+          <View style={s.errorBanner}>
+            <AlertTriangle size={18} color={D.error} />
+            <Text style={s.errorBannerText}>{error}</Text>
+            {onRetry ? (
+              <Pressable style={s.errorRetryBtn} onPress={onRetry}>
+                <RefreshCw size={14} color={D.error} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+        {tabContent}
+      </>
     );
   }, [
     authIsLoading,
@@ -546,6 +550,19 @@ function createStyles(D: DashboardPalette) {
   notifyChipText: { fontFamily: DF.bold, fontSize: 11, color: D.onSurfaceVariant },
   notifyChipTextOn: { color: D.onPrimary },
   listGap: { gap: 16 },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(229,62,62,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(229,62,62,0.2)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  errorBannerText: { flex: 1, fontFamily: DF.medium, fontSize: 12, color: D.onSurfaceVariant },
+  errorRetryBtn: { padding: 6 },
   centered: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 12 },
   mutedText: { fontFamily: DF.medium, fontSize: 14, color: D.onSurfaceVariant, textAlign: 'center' },
   primaryBtn: {

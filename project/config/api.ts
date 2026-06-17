@@ -467,19 +467,37 @@ export class ApiClient {
     return this.request('/users/me/onboarding/progress');
   }
 
-  async uploadLabFile(file: Blob | { uri: string; name: string; type: string }) {
+  async uploadLabFile(file: Blob | File | { uri: string; name: string; type: string }) {
     const url = `${this.baseUrl}/lab-uploads`;
     const form = new FormData();
+    const isWeb = typeof window !== 'undefined' && typeof document !== 'undefined';
 
-    if (typeof Blob !== 'undefined' && file instanceof Blob) {
-      form.append('file', file, 'lab-report');
+    const appendFilePart = (part: Blob | File, filename: string) => {
+      if (typeof File !== 'undefined' && !(part instanceof File)) {
+        form.append('file', new File([part], filename, { type: part.type || 'application/octet-stream' }));
+      } else {
+        form.append('file', part, filename);
+      }
+    };
+
+    if (typeof File !== 'undefined' && file instanceof File) {
+      appendFilePart(file, file.name || 'lab-report');
+    } else if (typeof Blob !== 'undefined' && file instanceof Blob) {
+      const ext = file.type?.includes('pdf') ? 'pdf' : 'jpg';
+      appendFilePart(file, `lab-report.${ext}`);
     } else {
       const native = file as { uri: string; name: string; type: string };
-      form.append('file', {
-        uri: native.uri,
-        name: native.name,
-        type: native.type,
-      } as unknown as Blob);
+      const filename = native.name || 'lab-report.jpg';
+      if (isWeb) {
+        const blob = await fetch(native.uri).then((r) => r.blob());
+        appendFilePart(blob, filename);
+      } else {
+        form.append('file', {
+          uri: native.uri,
+          name: filename,
+          type: native.type || 'image/jpeg',
+        } as unknown as Blob);
+      }
     }
 
     if (!this.token) {
@@ -539,6 +557,33 @@ export class ApiClient {
 
   async getAppNotifications() {
     return this.request('/users/me/notifications');
+  }
+
+  async getGlucoseReadings(patientId: number, page = 1, limit = 30, order: 'asc' | 'desc' = 'desc') {
+    const qs = new URLSearchParams({ page: String(page), limit: String(limit), order });
+    return this.request(`/api/patients/${patientId}/glucose-readings?${qs.toString()}`);
+  }
+
+  async getGlucoseDashboard(patientId: number) {
+    return this.request(`/api/patients/${patientId}/glucose-readings/dashboard`);
+  }
+
+  async createGlucoseReading(patientId: number, body: Record<string, unknown>) {
+    return this.request(`/api/patients/${patientId}/glucose-readings`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async getWaterIntakeToday(patientId: number) {
+    return this.request(`/api/patients/${patientId}/water-intake/today`);
+  }
+
+  async addWaterIntake(patientId: number, amountMl: number) {
+    return this.request(`/api/patients/${patientId}/water-intake/add`, {
+      method: 'POST',
+      body: JSON.stringify({ amount_ml: amountMl }),
+    });
   }
 }
 

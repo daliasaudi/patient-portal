@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 import { getOnboardingRoute, needsOnboarding } from '../utils/authRouting';
 import { isOnboardingStepAllowed, routeSegmentToSlug } from '../utils/onboardingSteps';
+import { isLabOcrOnboardingRoute } from '../utils/navigateToLabUpload';
 
 import { apiClient } from '../config/api';
 
@@ -130,12 +131,14 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
-
-
-    if (onLogin || onRegister || onOnboarding || onIndex) {
-
+    // Completed onboarding — still allow lab OCR upload/review screens
+    if (onOnboarding && !isLabOcrOnboardingRoute(segments[1])) {
       router.replace('/(tabs)');
+      return;
+    }
 
+    if (onLogin || onRegister || onIndex) {
+      router.replace('/(tabs)');
     }
 
   }, [isLoading, progressLoading, isAuthenticated, user, progress, segments, router]);
@@ -199,6 +202,8 @@ export function RootStack() {
       <Stack.Screen name="onboarding" />
 
       <Stack.Screen name="(tabs)" />
+
+      <Stack.Screen name="glucose-history" />
 
       <Stack.Screen name="+not-found" />
 

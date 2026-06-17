@@ -12,6 +12,33 @@ export interface Appointment {
   status: 'Upcoming' | 'Confirmed' | 'Completed' | 'Canceled';
   mode: 'in_person' | 'telehealth';
   type: string;
+  isoDateTime?: string;
+}
+
+function parseTimeTo24Hour(time: string): { hours: number; minutes: number } {
+  const [clock, period] = time.trim().split(/\s+/);
+  const [hoursRaw, minutesRaw] = clock.split(':');
+  let hours = parseInt(hoursRaw, 10);
+  const minutes = parseInt(minutesRaw ?? '0', 10);
+  if (period?.toUpperCase() === 'PM' && hours !== 12) hours += 12;
+  if (period?.toUpperCase() === 'AM' && hours === 12) hours = 0;
+  return { hours, minutes };
+}
+
+function appointmentDateTime(apt: Appointment): Date {
+  if (apt.isoDateTime) return new Date(apt.isoDateTime);
+  const { hours, minutes } = parseTimeTo24Hour(apt.time);
+  return new Date(
+    `${apt.date}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`,
+  );
+}
+
+function mapVisitTypeToSpecialty(appointmentType?: string | null): string {
+  const value = (appointmentType ?? '').toLowerCase();
+  if (!value || value === 'routine' || value === 'follow_up' || value === 'urgent') {
+    return 'General Practitioner';
+  }
+  return appointmentType!;
 }
 
 class AppointmentsService {
@@ -62,8 +89,7 @@ class AppointmentsService {
         apt.location?.toLowerCase().includes('telehealth')
         ? 'telehealth' : 'in_person';
 
-      // Extract specialty from appointment type or use default
-      const specialty = apt.appointment_type || 'General Practitioner';
+      const specialty = mapVisitTypeToSpecialty(apt.appointment_type);
 
       return {
         id: apt.id,
@@ -75,6 +101,7 @@ class AppointmentsService {
         status: status,
         mode: mode,
         type: apt.appointment_type || 'routine',
+        isoDateTime: apt.appointment_date,
       };
     });
   }
@@ -156,17 +183,32 @@ class AppointmentsService {
   }
 
   /**
-   * Get upcoming appointments (Upcoming or Confirmed)
+   * Get upcoming appointments (future, not canceled/completed)
    */
   getUpcoming(appointments: Appointment[]): Appointment[] {
-    return appointments.filter(apt => apt.status === 'Upcoming' || apt.status === 'Confirmed');
+    const now = new Date();
+    return appointments
+      .filter(
+        (apt) =>
+          apt.status !== 'Canceled' &&
+          apt.status !== 'Completed' &&
+          appointmentDateTime(apt) >= now,
+      )
+      .sort((a, b) => appointmentDateTime(a).getTime() - appointmentDateTime(b).getTime());
   }
 
   /**
-   * Get past appointments (Completed)
+   * Get past appointments (completed or already passed)
    */
   getPast(appointments: Appointment[]): Appointment[] {
-    return appointments.filter(apt => apt.status === 'Completed');
+    const now = new Date();
+    return appointments
+      .filter(
+        (apt) =>
+          apt.status === 'Completed' ||
+          (apt.status !== 'Canceled' && appointmentDateTime(apt) < now),
+      )
+      .sort((a, b) => appointmentDateTime(b).getTime() - appointmentDateTime(a).getTime());
   }
 
   /**

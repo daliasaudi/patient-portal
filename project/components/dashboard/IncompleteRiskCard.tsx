@@ -6,11 +6,12 @@ import { CandyCard } from './CandyCard';
 import { DF } from '../../constants/DashboardColors';
 import type { DashboardPalette } from '../../constants/DashboardColors';
 import type { RiskSummary } from '../../types/riskSummary';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
 
 type Props = {
   D: DashboardPalette;
   summary: RiskSummary;
-  onUploadLab: () => void;
+  onUploadLab?: () => void;
 };
 
 function RiskGauge({
@@ -77,6 +78,8 @@ const PILL_LABELS: { key: keyof RiskSummary['feature_pills']; label: string }[] 
 ];
 
 export function IncompleteRiskCard({ D, summary, onUploadLab }: Props) {
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const handleUploadLab = onUploadLab ?? navigateToLabUpload;
   const s = useMemo(() => createStyles(D), [D]);
   const scorePrefix = summary.is_estimated ? '~' : '';
   const stageLabel = summary.diabetes_stage_label;
@@ -130,7 +133,7 @@ export function IncompleteRiskCard({ D, summary, onUploadLab }: Props) {
           return (
             <Pressable
               key={key}
-              onPress={isLab && !done ? onUploadLab : undefined}
+              onPress={isLab && !done ? handleUploadLab : undefined}
               style={[s.pill, !done && s.pillMissing]}
             >
               <Text style={s.pillText}>

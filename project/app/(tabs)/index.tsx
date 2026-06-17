@@ -2,8 +2,17 @@ import React, { useState, useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLogoutAndRedirect } from '../../hooks/useLogoutAndRedirect';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
+import { apiClient } from '../../config/api';
 import { dashboardService } from '../../services/dashboardService';
+import { glucoseReadingsService } from '../../services/glucoseReadingsService';
 import { VitalisDashboard, type VitalisDashboardProps } from '../../components/dashboard/VitalisDashboard';
+import { AddGlucoseReadingSheet } from '../../components/glucose/AddGlucoseReadingSheet';
+import { GlucoseHistoryModal } from '../../components/glucose/GlucoseHistoryModal';
+import { showToast } from '../../components/ToastProvider';
+import type { RiskSummary } from '../../types/riskSummary';
+import type { GlucoseDayPoint } from '../../components/dashboard/GlucoseTrendChart';
+import type { GlucoseReadingType } from '../../types/glucoseReading';
 
 function mapMedStatus(index: number, isOverdue?: boolean): 'taken' | 'missed' | 'upcoming' | 'later' {
   if (index === 0) return 'taken';
@@ -15,8 +24,32 @@ function mapMedStatus(index: number, isOverdue?: boolean): 'taken' | 'missed' | 
 export default function DashboardScreen() {
   const { isAuthenticated, user } = useAuth();
   const handleLogout = useLogoutAndRedirect();
+  const navigateToLabUpload = useNavigateToLabUpload();
   const [loading, setLoading] = useState(true);
   const [props, setProps] = useState<Partial<VitalisDashboardProps>>({});
+  const [riskSummary, setRiskSummary] = useState<RiskSummary | null>(null);
+  const [glucoseDays, setGlucoseDays] = useState<GlucoseDayPoint[]>([]);
+  const [glucoseTodayDay, setGlucoseTodayDay] = useState('—');
+  const [glucoseTodayStatus, setGlucoseTodayStatus] = useState<string | null>(null);
+  const [glucoseSheetOpen, setGlucoseSheetOpen] = useState(false);
+  const [glucoseHistoryOpen, setGlucoseHistoryOpen] = useState(false);
+
+  const loadGlucose = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const data = await glucoseReadingsService.getDashboard(user.id);
+      setGlucoseDays(
+        data.days.map((d) => ({
+          day: d.day,
+          value: d.value != null ? Math.round(d.value) : null,
+        }))
+      );
+      setGlucoseTodayDay(data.today_day);
+      setGlucoseTodayStatus(data.today_status);
+    } catch {
+      setGlucoseDays([]);
+    }
+  }, [user?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -25,13 +58,18 @@ export default function DashboardScreen() {
         return;
       }
       loadDashboard();
-    }, [isAuthenticated])
+    }, [isAuthenticated, user?.id])
   );
 
   const loadDashboard = async () => {
     try {
       if (!props.medications) setLoading(true);
-      const data = await dashboardService.getDashboardData();
+      const [data, summary] = await Promise.all([
+        dashboardService.getDashboardData(),
+        apiClient.getRiskSummary().catch(() => null),
+      ]);
+      setRiskSummary(summary);
+      await loadGlucose();
 
       const medications = (data.medications ?? []).slice(0, 4).map((med, i) => ({
         name: med.name,
@@ -69,6 +107,8 @@ export default function DashboardScreen() {
         userName: user?.full_name || data.user?.full_name || 'Patient',
         bloodPressure: data.healthMetrics?.blood_pressure || '128/82',
         bmi: data.healthMetrics?.bmi || '28.4',
+        hba1c: typeof data.healthMetrics?.hba1c === 'number' ? data.healthMetrics.hba1c : null,
+        hba1cTestedAt: data.healthMetrics?.hba1c_tested_at ?? null,
         medications: medications.length ? medications : undefined,
         nextAppointment,
         labResults: labResults.length ? labResults : undefined,
@@ -80,16 +120,50 @@ export default function DashboardScreen() {
     }
   };
 
+  const handleSaveGlucose = async (payload: {
+    value_mgdl: number;
+    reading_type: GlucoseReadingType;
+    measured_at: string;
+    notes?: string;
+  }) => {
+    if (!user?.id) return;
+    await glucoseReadingsService.create(user.id, { ...payload, source: 'manual' });
+    showToast.success('Reading saved', 'Reading saved successfully');
+    await loadGlucose();
+  };
+
   return (
-    <VitalisDashboard
-      userName={props.userName ?? user?.full_name ?? 'Patient'}
-      loading={loading && isAuthenticated}
-      bloodPressure={props.bloodPressure}
-      bmi={props.bmi}
-      medications={props.medications}
-      nextAppointment={props.nextAppointment}
-      labResults={props.labResults}
-      onLogout={handleLogout}
-    />
+    <>
+      <VitalisDashboard
+        userName={props.userName ?? user?.full_name ?? 'Patient'}
+        loading={loading && isAuthenticated}
+        bloodPressure={props.bloodPressure}
+        bmi={props.bmi}
+        hba1c={props.hba1c}
+        hba1cTestedAt={props.hba1cTestedAt}
+        medications={props.medications}
+        nextAppointment={props.nextAppointment}
+        labResults={props.labResults}
+        riskSummary={riskSummary}
+        onUploadLab={navigateToLabUpload}
+        glucoseDays={glucoseDays}
+        glucoseTodayDay={glucoseTodayDay}
+        glucoseTodayStatus={glucoseTodayStatus}
+        onViewGlucoseHistory={() => setGlucoseHistoryOpen(true)}
+        onAddGlucoseReading={() => setGlucoseSheetOpen(true)}
+        patientId={user?.id}
+        onLogout={handleLogout}
+      />
+      <GlucoseHistoryModal
+        visible={glucoseHistoryOpen}
+        patientId={user?.id}
+        onClose={() => setGlucoseHistoryOpen(false)}
+      />
+      <AddGlucoseReadingSheet
+        visible={glucoseSheetOpen}
+        onClose={() => setGlucoseSheetOpen(false)}
+        onSave={handleSaveGlucose}
+      />
+    </>
   );
 }

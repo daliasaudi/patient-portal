@@ -13,6 +13,9 @@ import {
 import { MapPin, User, Video, X, CheckCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { D, DF } from '../../constants/DashboardColors';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
+import { useResponsive } from '../../hooks/useResponsive';
+import { modalBackdropStyle, modalCardStyle } from '../../utils/responsiveStyles';
 
 type Provider = { name: string; specialty: string; location: string };
 
@@ -72,6 +75,10 @@ export function AppointmentBookingModal({
   labUploadPending,
   onUploadLabBeforeAppointment,
 }: Props) {
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const { isMd } = useResponsive();
+  const handleUploadLab = onUploadLabBeforeAppointment ?? navigateToLabUpload;
+
   const validateFutureDate = () => {
     const selected = new Date(selectedDate);
     const today = new Date();
@@ -85,8 +92,8 @@ export function AppointmentBookingModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={s.modalBackdrop}>
-        <View style={s.modalCard}>
+      <View style={[s.modalBackdrop, modalBackdropStyle(isMd), { backgroundColor: 'rgba(46,26,40,0.45)' }]}>
+        <View style={[s.modalCard, modalCardStyle(isMd)]}>
           <View style={s.modalHeader}>
             <Text style={s.modalTitle}>Schedule Appointment</Text>
             <TouchableOpacity onPress={onClose}>
@@ -242,7 +249,7 @@ export function AppointmentBookingModal({
                   <View style={s.labNudgeActions}>
                     <TouchableOpacity
                       style={s.labNudgePrimary}
-                      onPress={onUploadLabBeforeAppointment}
+                      onPress={handleUploadLab}
                     >
                       <Text style={s.labNudgePrimaryText}>Upload results before appointment</Text>
                     </TouchableOpacity>
@@ -306,12 +313,9 @@ function WizardProgress({ step }: { step: number }) {
 }
 
 const s = StyleSheet.create({
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(46,26,40,0.45)', justifyContent: 'flex-end' },
+  modalBackdrop: { flex: 1 },
   modalCard: {
     backgroundColor: D.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: '90%',
     borderWidth: 1,
     borderColor: 'rgba(224,64,160,0.08)',
   },

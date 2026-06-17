@@ -26,6 +26,8 @@ import {
   Stethoscope,
 } from 'lucide-react-native';
 import { groqChat, groqSuggestions } from '../../config/llm';
+import { useRouter } from 'expo-router';
+import { isBookActionLabel, navigateToBookAppointment } from '../../utils/navigateToAppointments';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLogoutAndRedirect } from '../../hooks/useLogoutAndRedirect';
 import { chatbotService } from '../../services/chatbotService';
@@ -33,6 +35,8 @@ import { VitalisShell } from '../../components/vitalis/VitalisShell';
 import { CandyCard } from '../../components/dashboard/CandyCard';
 import { DF, DashboardPalette } from '../../constants/DashboardColors';
 import { useD, useDashboardStyles } from '../../hooks/useDashboardTheme';
+import { useResponsive, centeredMaxWidth } from '../../hooks/useResponsive';
+import { CONTENT_MAX } from '../../utils/breakpoints';
 
 /**
  * DATA MODELS (Type Safety)
@@ -143,8 +147,10 @@ const getFallbackResponse = (userMessage: string): string => {
 export default function ChatbotScreen() {
   const { isAuthenticated, isLoading: authIsLoading, user } = useAuth();
   const handleLogout = useLogoutAndRedirect();
+  const router = useRouter();
   const D = useD();
   const styles = useDashboardStyles(createChatStyles);
+  const { isMd, isLg } = useResponsive();
   const scrollViewRef = useRef<ScrollView>(null);
   const [isInitializing, setIsInitializing] = useState(false);
 
@@ -285,6 +291,10 @@ export default function ChatbotScreen() {
 
   // Handle suggestion selection
   const handleSuggestion = (suggestion: string) => {
+    if (isBookActionLabel(suggestion)) {
+      navigateToBookAppointment(router);
+      return;
+    }
     setInputText(suggestion);
     // UI/UX DISCUSSION: Immediate feedback.
     // Instead of making the user click 'Send' after clicking a suggestion,
@@ -415,6 +425,7 @@ export default function ChatbotScreen() {
     <View
       style={[
         styles.messageBubble,
+        isLg && styles.messageBubbleWide,
         message.isUser ? styles.userMessage : styles.botMessage,
         message.isError && styles.errorMessage,
       ]}
@@ -461,9 +472,9 @@ export default function ChatbotScreen() {
   );
 
   const QuickActionsPanel = () => (
-    <View style={styles.quickGrid}>
+    <View style={[styles.quickGrid, isMd && styles.quickGridWide]}>
       {quickActions.map((action) => (
-        <Pressable key={action.id} style={styles.quickChip} onPress={() => handleQuickAction(action)}>
+        <Pressable key={action.id} style={[styles.quickChip, isMd && styles.quickChipWide]} onPress={() => handleQuickAction(action)}>
           <View style={styles.quickIcon}>
             {action.icon === 'Calendar' && <Calendar size={16} color={D.primary} />}
             {action.icon === 'FileText' && <FileText size={16} color={D.secondary} />}
@@ -484,7 +495,7 @@ export default function ChatbotScreen() {
       headerExtra={headerTools}
       disableScroll
     >
-      <View style={styles.page}>
+      <View style={[styles.page, centeredMaxWidth(CONTENT_MAX.chat)]}>
         <View style={styles.pageHead}>
           <View style={styles.pageHeadLeft}>
             <View style={styles.aiAvatar}>
@@ -625,6 +636,7 @@ function createChatStyles(D: DashboardPalette) {
     marginBottom: 10,
   },
   quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickGridWide: { gap: 10 },
   quickChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -637,6 +649,7 @@ function createChatStyles(D: DashboardPalette) {
     borderColor: D.borderMedium,
     minWidth: '47%',
   },
+  quickChipWide: { flex: 1, minWidth: '22%', maxWidth: '48%' },
   quickIcon: {
     width: 28,
     height: 28,
@@ -651,6 +664,7 @@ function createChatStyles(D: DashboardPalette) {
   messagesList: { flex: 1 },
   messagesContent: { padding: 14, paddingBottom: 8 },
   messageBubble: { maxWidth: '85%', marginBottom: 10, padding: 12, borderRadius: 18 },
+  messageBubbleWide: { maxWidth: 520 },
   userMessage: {
     alignSelf: 'flex-end',
     backgroundColor: D.primary,

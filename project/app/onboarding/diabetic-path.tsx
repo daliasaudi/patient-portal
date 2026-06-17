@@ -14,6 +14,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { showToast } from '../../components/ToastProvider';
 import { OnboardingColors as C } from '../../constants/OnboardingColors';
 import { useOnboardingNav } from '../../utils/useOnboardingNav';
+import { useResponsive } from '../../hooks/useResponsive';
+import { onboardingScrollContent } from '../../utils/responsiveStyles';
 
 const FONT = { bold: 'DMSans_700Bold', medium: 'DMSans_500Medium' };
 
@@ -21,6 +23,7 @@ export default function DiabeticPathScreen() {
   const router = useRouter();
   const { refreshUser } = useAuth();
   const { goBack, canGoBack, stepInfo } = useOnboardingNav('diabetic-path');
+  const { isMd } = useResponsive();
   const [submitting, setSubmitting] = useState(false);
 
   const choose = async (isDiabetic: boolean) => {
@@ -50,14 +53,15 @@ export default function DiabeticPathScreen() {
         <View style={styles.headerBtn} />
       </View>
 
-      <View style={styles.body}>
+      <View style={[styles.body, onboardingScrollContent(isMd)]}>
         <Text style={styles.title}>Do you have diabetes?</Text>
         <Text style={styles.subtitle}>
           This helps us show the right questions and risk tools for you.
         </Text>
 
+        <View style={isMd ? styles.cardRow : undefined}>
         <Pressable
-          style={[styles.card, submitting && styles.cardDisabled]}
+          style={[styles.card, isMd && styles.cardHalf, submitting && styles.cardDisabled]}
           onPress={() => choose(true)}
           disabled={submitting}
         >
@@ -67,7 +71,7 @@ export default function DiabeticPathScreen() {
         </Pressable>
 
         <Pressable
-          style={[styles.card, submitting && styles.cardDisabled]}
+          style={[styles.card, isMd && styles.cardHalf, submitting && styles.cardDisabled]}
           onPress={() => choose(false)}
           disabled={submitting}
         >
@@ -75,6 +79,7 @@ export default function DiabeticPathScreen() {
           <Text style={styles.cardTitle}>I want to check my risk</Text>
           <Text style={styles.cardHint}>Focus on prevention and lifestyle risk scoring.</Text>
         </Pressable>
+        </View>
 
         {submitting ? <ActivityIndicator color={C.primary} style={{ marginTop: 16 }} /> : null}
       </View>
@@ -93,7 +98,9 @@ const styles = StyleSheet.create({
   },
   headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontFamily: FONT.bold, fontSize: 16, color: C.onSurface },
-  body: { flex: 1, padding: 24, gap: 16 },
+  body: { flex: 1, gap: 16 },
+  cardRow: { flexDirection: 'row', gap: 16, flexWrap: 'wrap' },
+  cardHalf: { flex: 1, minWidth: 260 },
   title: { fontFamily: FONT.bold, fontSize: 26, color: C.onSurface },
   subtitle: { fontFamily: FONT.medium, fontSize: 15, color: C.onSurfaceVariant, marginBottom: 8 },
   card: {

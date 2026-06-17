@@ -3,15 +3,18 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { FlaskConical, X } from 'lucide-react-native';
 import { DF } from '../../constants/DashboardColors';
 import type { DashboardPalette } from '../../constants/DashboardColors';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
 
 type Props = {
   D: DashboardPalette;
   accountAgeDays?: number;
-  onUpload: () => void;
+  onUpload?: () => void;
   onDismissSession: () => void;
 };
 
 export function LabUploadBanner({ D, accountAgeDays = 0, onUpload, onDismissSession }: Props) {
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const handleUpload = onUpload ?? navigateToLabUpload;
   const urgent = accountAgeDays > 30;
   const bg = urgent ? 'rgba(229,62,62,0.12)' : 'rgba(245,158,11,0.14)';
   const border = urgent ? 'rgba(229,62,62,0.35)' : 'rgba(245,158,11,0.4)';
@@ -28,7 +31,7 @@ export function LabUploadBanner({ D, accountAgeDays = 0, onUpload, onDismissSess
           Your risk score is estimated. Upload your lab results to get a full, accurate prediction.
         </Text>
         <View style={styles.actions}>
-          <Pressable style={[styles.primaryBtn, { backgroundColor: accent }]} onPress={onUpload}>
+          <Pressable style={[styles.primaryBtn, { backgroundColor: accent }]} onPress={handleUpload}>
             <Text style={styles.primaryText}>Upload lab results</Text>
           </Pressable>
           <Pressable style={styles.secondaryBtn} onPress={onDismissSession}>

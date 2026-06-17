@@ -7,7 +7,6 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  useWindowDimensions,
   ActivityIndicator,
   TextInput,
   Pressable,
@@ -49,8 +48,8 @@ import {
 } from '../../utils/featureEnums';
 import { resolveOnboardingRoute } from '../../utils/resolveOnboardingRoute';
 import { useOnboardingNav } from '../../utils/useOnboardingNav';
+import { useResponsive } from '../../hooks/useResponsive';
 
-const DESKTOP_BREAKPOINT = 768;
 const HEADER_HEIGHT = 64;
 const PROGRESS_HEIGHT = 8;
 
@@ -199,8 +198,7 @@ function PillChip({ label, selected, onPress, icon, compact = false, desktop = f
 export default function DemographicsOnboardingScreen() {
   const router = useRouter();
   const { refreshUser } = useAuth();
-  const { width } = useWindowDimensions();
-  const isDesktop = width >= DESKTOP_BREAKPOINT;
+  const { isDesktop } = useResponsive();
   const isWeb = Platform.OS === 'web';
 
   const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);

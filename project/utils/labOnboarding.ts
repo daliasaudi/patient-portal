@@ -7,7 +7,8 @@ export type LabFieldKey =
   | 'triglycerides'
   | 'systolic_bp'
   | 'diastolic_bp'
-  | 'heart_rate';
+  | 'heart_rate'
+  | 'hba1c';
 
 export type LabFieldMeta = {
   key: LabFieldKey;
@@ -26,6 +27,7 @@ export const LAB_OCR_FIELDS: LabFieldMeta[] = [
   { key: 'systolic_bp', label: 'Systolic BP', unit: 'mmHg', min: 80, max: 200, placeholder: 'e.g. 120' },
   { key: 'diastolic_bp', label: 'Diastolic BP', unit: 'mmHg', min: 50, max: 130, placeholder: 'e.g. 80' },
   { key: 'heart_rate', label: 'Heart Rate', unit: 'bpm', min: 45, max: 120, placeholder: 'e.g. 72' },
+  { key: 'hba1c', label: 'HbA1c', unit: '%', min: 4, max: 14, placeholder: 'e.g. 6.4' },
 ];
 
 export type ExtractedLabField = {

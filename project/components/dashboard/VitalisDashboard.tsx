@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  useWindowDimensions,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,7 +23,6 @@ import {
   AlertTriangle,
   X,
   Eye,
-  Activity,
   Footprints,
   Moon,
   GlassWater,
@@ -38,12 +36,25 @@ import {
   UtensilsCrossed,
   Microscope,
   Wand2,
+  Upload,
   LogOut,
-  ArrowDown,
-  ArrowUp,
-  Check,
 } from 'lucide-react-native';
+import { LabUploadBanner } from './LabUploadBanner';
+import { IncompleteRiskCard } from './IncompleteRiskCard';
 import { CandyCard } from './CandyCard';
+import type { RiskSummary } from '../../types/riskSummary';
+import { RangeCategoryBadge } from './RangeCategoryBadge';
+import { GlucoseStabilityCard, type GlucoseDayPoint } from './GlucoseTrendChart';
+import { WaterIntakeCard } from './WaterIntakeCard';
+import {
+  hba1cCategory,
+  bloodPressureCategory,
+  heartRateCategory,
+  bmiCategory,
+  parseBloodPressure,
+  parseBmi,
+  type RangeCategory,
+} from '../../utils/rangeCategory';
 import { DF, DashboardPalette, D_LIGHT } from '../../constants/DashboardColors';
 import { useD } from '../../hooks/useDashboardTheme';
 import { createDashboardScreenTheme } from '../../hooks/dashboardScreenTheme';
@@ -51,8 +62,11 @@ import { createSidebarStyles } from '../vitalis/MobileNavDrawer';
 import { DiabetesCareHubBrand } from '../brand/DiabetesCareHubBrand';
 import { MobileMenuButton } from '../vitalis/MobileMenuButton';
 import { ThemeToggleButton } from '../vitalis/ThemeToggleButton';
-
-const SIDEBAR_BREAKPOINT = 1024;
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
+import { useResponsive } from '../../hooks/useResponsive';
+import { CONTENT_MAX } from '../../utils/breakpoints';
+import { useNavigateToAppointments, useNavigateToBookAppointment } from '../../hooks/useNavigateToAppointments';
+import { APPOINTMENTS_ROUTE, isBookActionLabel } from '../../utils/navigateToAppointments';
 
 const NAV = [
   { id: 'index', label: 'Dashboard', icon: LayoutDashboard, route: '/(tabs)' },
@@ -71,6 +85,8 @@ export type VitalisDashboardProps = {
   loading?: boolean;
   bloodPressure?: string;
   bmi?: string;
+  hba1c?: number | null;
+  hba1cTestedAt?: string | null;
   medications?: MedItem[];
   nextAppointment?: {
     month: string;
@@ -82,6 +98,14 @@ export type VitalisDashboardProps = {
   } | null;
   labResults?: LabItem[];
   onLogout?: () => void;
+  riskSummary?: RiskSummary | null;
+  onUploadLab?: () => void;
+  glucoseDays?: GlucoseDayPoint[];
+  glucoseTodayDay?: string;
+  glucoseTodayStatus?: string | null;
+  onViewGlucoseHistory?: () => void;
+  onAddGlucoseReading?: () => void;
+  patientId?: number;
 };
 
 const { ScreenThemeProvider, useScreenTheme } = createDashboardScreenTheme<ReturnType<typeof createStyles>>();
@@ -136,19 +160,36 @@ export function VitalisDashboard({
   loading,
   bloodPressure = '128/82',
   bmi = '28.4',
+  hba1c = null,
+  hba1cTestedAt = null,
   medications = DEFAULT_MEDS,
   nextAppointment,
   labResults = DEFAULT_LABS,
   onLogout,
+  riskSummary,
+  onUploadLab,
+  glucoseDays = [],
+  glucoseTodayDay = '—',
+  glucoseTodayStatus,
+  onViewGlucoseHistory,
+  onAddGlucoseReading,
+  patientId,
 }: VitalisDashboardProps) {
   const router = useRouter();
+  const navigateToLabUpload = useNavigateToLabUpload();
+  const goToAppointments = useNavigateToAppointments();
+  const goToBookAppointment = useNavigateToBookAppointment();
+  const handleUploadLab = onUploadLab ?? navigateToLabUpload;
   const D = useD();
   const s = useMemo(() => StyleSheet.create(createStyles(D)), [D]);
   const sb = useMemo(() => StyleSheet.create(createSidebarStyles(D)), [D]);
-  const { width } = useWindowDimensions();
-  const showSidebar = width >= SIDEBAR_BREAKPOINT;
-  const isWide = width >= 768;
+  const { showSidebar, isWide, horizontalPadding } = useResponsive();
   const [alertVisible, setAlertVisible] = useState(true);
+  const [labBannerDismissed, setLabBannerDismissed] = useState(false);
+
+  const showLabBanner =
+    Boolean(riskSummary?.lab_upload_pending) && !labBannerDismissed;
+  const showIncompleteRisk = Boolean(riskSummary?.is_estimated) && Boolean(riskSummary);
 
   const firstName = useMemo(() => userName.split(' ')[0] || userName, [userName]);
   const greeting = useMemo(() => {
@@ -160,6 +201,33 @@ export function VitalisDashboard({
 
   const takenCount = medications.filter((m) => m.status === 'taken').length;
   const medPct = medications.length ? Math.round((takenCount / medications.length) * 100) : 0;
+
+  const vitalCategories = useMemo(() => {
+    const bp = parseBloodPressure(bloodPressure);
+    const bmiVal = parseBmi(bmi);
+    return {
+      hba1c: hba1c != null ? hba1cCategory(hba1c) : ('missing' as RangeCategory),
+      bloodPressure: bp
+        ? bloodPressureCategory(bp.systolic, bp.diastolic)
+        : ('within_range' as RangeCategory),
+      heartRate: heartRateCategory(72),
+      bmi: bmiVal != null ? bmiCategory(bmiVal) : ('missing' as RangeCategory),
+    };
+  }, [bloodPressure, bmi, hba1c]);
+
+  const hba1cDisplay = hba1c != null
+    ? `${Number.isInteger(hba1c) ? hba1c : hba1c.toFixed(1)}%`
+    : '—';
+
+  const hba1cFootnote = useMemo(() => {
+    if (hba1c == null) return 'Upload a lab report to track your HbA1c';
+    if (!hba1cTestedAt) return 'Target <7.0% · For self-monitoring only';
+    const tested = new Date(hba1cTestedAt);
+    if (Number.isNaN(tested.getTime())) return 'Target <7.0% · For self-monitoring only';
+    const days = Math.max(0, Math.floor((Date.now() - tested.getTime()) / (1000 * 60 * 60 * 24)));
+    const dayLabel = days === 1 ? '1 day ago' : `${days} days ago`;
+    return `Target <7.0% · Last tested ${dayLabel}`;
+  }, [hba1c, hba1cTestedAt]);
 
   const appt = nextAppointment ?? {
     month: 'Jun',
@@ -255,7 +323,20 @@ export function VitalisDashboard({
               </View>
             </View>
 
-            <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
+            <ScrollView style={s.scroll} contentContainerStyle={[s.scrollContent, { padding: horizontalPadding }]} showsVerticalScrollIndicator={false}>
+              {showLabBanner && riskSummary && (
+                <LabUploadBanner
+                  D={D}
+                  accountAgeDays={riskSummary.account_age_days}
+                  onUpload={handleUploadLab}
+                  onDismissSession={() => setLabBannerDismissed(true)}
+                />
+              )}
+
+              {showIncompleteRisk && riskSummary && (
+                <IncompleteRiskCard D={D} summary={riskSummary} onUploadLab={handleUploadLab} />
+              )}
+
               {alertVisible && (
                 <View style={s.alertBanner}>
                   <View style={s.alertIcon}>
@@ -265,7 +346,7 @@ export function VitalisDashboard({
                     <Text style={s.alertTitle}>Critical: Vision (Retinopathy) risk is at 68%</Text>
                     <Text style={s.alertSub}>Ophthalmology screening is overdue. Untreated, this may lead to irreversible vision loss.</Text>
                   </View>
-                  <Pressable style={s.alertBtn} onPress={() => router.push('/(tabs)/appointments' as never)}>
+                  <Pressable style={s.alertBtn} onPress={goToBookAppointment}>
                     <Text style={s.alertBtnText}>Book now</Text>
                   </Pressable>
                   <Pressable onPress={() => setAlertVisible(false)} hitSlop={8}>
@@ -278,24 +359,18 @@ export function VitalisDashboard({
                 <CandyCard style={s.vitalCard} accent="secondary">
                   <SectionLabel>HbA1c Trend</SectionLabel>
                   <View style={s.vitalTop}>
-                    <Text style={s.vitalValue}>6.4%</Text>
-                    <View style={s.trendBadgeGreen}>
-                      <ArrowDown size={12} color={D.green} />
-                      <Text style={s.trendGreenText}>0.2%</Text>
-                    </View>
+                    <Text style={s.vitalValue}>{hba1cDisplay}</Text>
+                    <RangeCategoryBadge category={vitalCategories.hba1c} />
                   </View>
                   <SparkPath color={D.secondary} d="M0,15 L20,12 L40,14 L60,8 L80,10 L100,5" />
-                  <Text style={s.vitalFoot}>Target {'<'}7.0% · Last tested 42 days ago</Text>
+                  <Text style={s.vitalFoot}>{hba1cFootnote}</Text>
                 </CandyCard>
 
                 <CandyCard style={s.vitalCard} accent="orange">
                   <SectionLabel>Blood Pressure</SectionLabel>
                   <View style={s.vitalTop}>
                     <Text style={s.vitalValue}>{bloodPressure}</Text>
-                    <View style={s.trendBadgeOrange}>
-                      <ArrowUp size={12} color={D.orange} />
-                      <Text style={s.trendOrangeText}>4mmHg</Text>
-                    </View>
+                    <RangeCategoryBadge category={vitalCategories.bloodPressure} />
                   </View>
                   <SparkPath color="#fb923c" d="M0,5 L20,8 L40,6 L60,12 L80,10 L100,15" />
                   <Text style={s.vitalFoot}>ADA target {'<'}130/80 · Slightly elevated</Text>
@@ -305,10 +380,7 @@ export function VitalisDashboard({
                   <SectionLabel>Heart Rate</SectionLabel>
                   <View style={s.vitalTop}>
                     <Text style={s.vitalValue}>72 <Text style={s.vitalUnit}>bpm</Text></Text>
-                    <View style={s.trendBadgeGreen}>
-                      <Check size={12} color={D.green} />
-                      <Text style={s.trendGreenText}>Normal</Text>
-                    </View>
+                    <RangeCategoryBadge category={vitalCategories.heartRate} />
                   </View>
                   <SparkPath color={D.primary} d="M0,10 L15,10 L20,3 L25,17 L30,10 L50,10 L55,4 L60,16 L65,10 L100,10" />
                   <Text style={s.vitalFoot}>Resting · Healthy range 60–100 bpm</Text>
@@ -318,9 +390,7 @@ export function VitalisDashboard({
                   <SectionLabel>Weight · BMI</SectionLabel>
                   <View style={s.vitalTop}>
                     <Text style={s.vitalValue}>84 <Text style={s.vitalUnit}>kg</Text></Text>
-                    <View style={s.trendBadgeOrange}>
-                      <Text style={s.trendOrangeText}>BMI {bmi}</Text>
-                    </View>
+                    <RangeCategoryBadge category={vitalCategories.bmi} />
                   </View>
                   <View style={s.bmiTrack}>
                     <View style={s.bmiGradient} />
@@ -336,30 +406,19 @@ export function VitalisDashboard({
 
               <View style={[s.grid3, isWide && s.grid3Wide]}>
                 <CandyCard style={s.padCard}>
-                  <View style={s.glucoseHead}>
-                    <View>
-                      <SectionLabel>Glucose Stability</SectionLabel>
-                      <Text style={s.glucoseValue}>114 <Text style={s.vitalUnit}>mg/dL</Text></Text>
-                      <Text style={s.glucoseSub}>Measured 18 min ago · in range</Text>
-                    </View>
-                    <View style={s.glucoseIcon}>
-                      <Activity size={20} color={D.primary} />
-                    </View>
-                  </View>
-                  <View style={s.barChart}>
-                    {[55, 70, 90, 62, 58, 50, 73].map((h, i) => (
-                      <View key={i} style={[s.bar, { height: `${h}%`, backgroundColor: i === 2 ? '#fdba74' : i === 3 ? D.primary : 'rgba(124,82,170,0.2)' }]} />
-                    ))}
-                  </View>
-                  <View style={s.dayLabels}>
-                    {['Mon', 'Tue', 'Wed↑', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-                      <Text key={d} style={s.dayLabel}>{d}</Text>
-                    ))}
-                  </View>
-                  <View style={s.chipRow}>
-                    <View style={s.chipGreen}><Text style={s.chipGreenText}>5 days in range</Text></View>
-                    <View style={s.chipOrange}><Text style={s.chipOrangeText}>1 spike (Wed)</Text></View>
-                  </View>
+                  <GlucoseStabilityCard
+                    days={glucoseDays}
+                    D={D}
+                    todayDay={glucoseTodayDay}
+                    todayStatus={glucoseTodayStatus}
+                    onViewTrend={onViewGlucoseHistory}
+                    onPressCard={onViewGlucoseHistory}
+                    onAddReading={onAddGlucoseReading}
+                  />
+                </CandyCard>
+
+                <CandyCard style={s.padCard} accent="tertiary">
+                  <WaterIntakeCard D={D} patientId={patientId} />
                 </CandyCard>
 
                 <CandyCard style={s.padCard}>
@@ -367,7 +426,6 @@ export function VitalisDashboard({
                   {[
                     { icon: Footprints, label: 'Steps', val: '8,400 / 10k', pct: 84, color: D.secondary },
                     { icon: Moon, label: 'Sleep', val: '6.5h / 8h', pct: 81, color: D.primary },
-                    { icon: GlassWater, label: 'Water', val: '1.2L / 2.5L ⚠', pct: 45, color: D.orange },
                     { icon: Armchair, label: 'Active time', val: '2.8h / 4h', pct: 70, color: D.orange },
                   ].map((row) => (
                     <View key={row.label} style={s.lifeRow}>
@@ -376,7 +434,7 @@ export function VitalisDashboard({
                           <row.icon size={12} color={row.color} />
                           <Text style={s.lifeLabel}>{row.label}</Text>
                         </View>
-                        <Text style={[s.lifeVal, row.label === 'Water' && { color: D.orange }]}>{row.val}</Text>
+                        <Text style={s.lifeVal}>{row.val}</Text>
                       </View>
                       <ProgressTrack pct={row.pct} color={row.color} />
                     </View>
@@ -454,7 +512,7 @@ export function VitalisDashboard({
                     </View>
                     <View style={s.apptActions}>
                       <Pressable style={s.confirmBtn}><Text style={s.confirmBtnText}>Confirm</Text></Pressable>
-                      <Pressable style={s.reschedBtn} onPress={() => router.push('/(tabs)/appointments' as never)}>
+                      <Pressable style={s.reschedBtn} onPress={goToAppointments}>
                         <Text style={s.reschedBtnText}>Reschedule</Text>
                       </Pressable>
                     </View>
@@ -464,11 +522,30 @@ export function VitalisDashboard({
                     <SectionLabel>Quick Actions</SectionLabel>
                     <View style={s.quickGrid}>
                       {[
-                        { icon: Phone, label: 'Call Doctor', color: D.secondary, route: '/(tabs)/appointments' },
-                        { icon: FlaskConical, label: 'Book Lab Test', color: D.tertiary, route: '/(tabs)/appointments' },
+                        { icon: Phone, label: 'Call Doctor', color: D.secondary, route: APPOINTMENTS_ROUTE },
+                        { icon: FlaskConical, label: 'Book Lab Test', color: D.tertiary, route: APPOINTMENTS_ROUTE },
+                        { icon: Upload, label: 'Upload Lab Test', color: D.primary, action: handleUploadLab },
                         { icon: Siren, label: 'Emergency', color: D.error, route: '/(tabs)/chatbot' },
                       ].map((a) => (
-                        <Pressable key={a.label} style={[s.quickBtn, { borderColor: `${a.color}22`, backgroundColor: `${a.color}0d` }]} onPress={() => router.push(a.route as never)}>
+                        <Pressable
+                          key={a.label}
+                          style={[s.quickBtn, { borderColor: `${a.color}22`, backgroundColor: `${a.color}0d` }]}
+                          onPress={() => {
+                            if ('action' in a && a.action) {
+                              void a.action();
+                              return;
+                            }
+                            if (isBookActionLabel(a.label)) {
+                              goToBookAppointment();
+                              return;
+                            }
+                            if (a.route === APPOINTMENTS_ROUTE) {
+                              goToAppointments();
+                              return;
+                            }
+                            router.push(a.route as never);
+                          }}
+                        >
                           <a.icon size={18} color={a.color} />
                           <Text style={s.quickLabel}>{a.label}</Text>
                         </Pressable>
@@ -514,6 +591,10 @@ export function VitalisDashboard({
                       <RiskPill label={lab.status} color={lab.statusColor} bg={lab.statusBg} />
                     </View>
                   ))}
+                  <Pressable style={s.labUploadLink} onPress={handleUploadLab}>
+                    <Upload size={14} color={D.tertiary} />
+                    <Text style={s.labUploadLinkText}>Upload Lab Test</Text>
+                  </Pressable>
                 </CandyCard>
 
                 <CandyCard style={s.padCard}>
@@ -522,18 +603,23 @@ export function VitalisDashboard({
                     <SectionLabel>AI Insights</SectionLabel>
                   </View>
                   {[
-                    { t: 'Retinopathy rising.', d: 'Risk up 14% since last visit. Book ophthalmology this week.', bg: 'rgba(224,64,160,0.05)', dot: D.primary, bold: D.primary },
+                    { t: 'Retinopathy rising.', d: 'Risk up 14% since last visit. Book ophthalmology this week.', bg: 'rgba(224,64,160,0.05)', dot: D.primary, bold: D.primary, bookAction: true },
                     { t: 'Inactive 5 days.', d: 'Correlates with glucose spikes. 20 min walk helps.', bg: '#fff7ed', dot: D.orange, bold: D.orange },
                     { t: 'Hydration low.', d: 'Only 45% of daily water goal.', bg: '#eff6ff', dot: D.tertiary, bold: D.tertiary },
                     { t: 'BP stable', d: 'for 3 visits. Current regimen is working.', bg: '#f0fdf4', dot: D.green, bold: D.green },
                   ].map((ins, i) => (
-                    <View key={i} style={[s.insightRow, { backgroundColor: ins.bg }]}>
+                    <Pressable
+                      key={i}
+                      style={[s.insightRow, { backgroundColor: ins.bg }]}
+                      onPress={'bookAction' in ins && ins.bookAction ? goToBookAppointment : undefined}
+                      disabled={!('bookAction' in ins && ins.bookAction)}
+                    >
                       <View style={[s.insightDot, { backgroundColor: ins.dot }]} />
                       <Text style={s.insightText}>
                         <Text style={{ fontFamily: DF.bold, color: ins.bold }}>{ins.t} </Text>
                         {ins.d}
                       </Text>
-                    </View>
+                    </Pressable>
                   ))}
                   <Pressable style={s.primaryFullBtn} onPress={() => router.push('/(tabs)/chatbot' as never)}>
                     <Text style={s.primaryFullBtnText}>Full AI Report →</Text>
@@ -602,7 +688,11 @@ export function VitalisDashboard({
                         <Text style={s.remTitle}>{rem.title}</Text>
                         <Text style={s.remSub}>{rem.sub}</Text>
                       </View>
-                      <Pressable style={[s.remBtn, rem.btnStyle === 'primary' && s.remBtnPrimary]}>
+                      <Pressable
+                        style={[s.remBtn, rem.btnStyle === 'primary' && s.remBtnPrimary]}
+                        onPress={isBookActionLabel(rem.btn) ? goToBookAppointment : undefined}
+                        disabled={!isBookActionLabel(rem.btn)}
+                      >
                         <Text style={[s.remBtnText, rem.btnStyle === 'primary' && { color: D.onPrimary }]}>{rem.btn}</Text>
                       </Pressable>
                     </View>
@@ -654,7 +744,7 @@ function createStyles(D: DashboardPalette) {
   avatarSm: { width: 32, height: 32, borderRadius: 16, backgroundColor: D.primaryFixed, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(224,64,160,0.2)' },
   avatarLetter: { fontFamily: DF.bold, fontSize: 14, color: D.primary },
   scroll: { flex: 1 },
-  scrollContent: { padding: 20, gap: 20, maxWidth: 1280, width: '100%', alignSelf: 'center' },
+  scrollContent: { gap: 20, maxWidth: CONTENT_MAX.shell, width: '100%', alignSelf: 'center' },
   alertBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -683,10 +773,6 @@ function createStyles(D: DashboardPalette) {
   vitalValue: { fontFamily: DF.bold, fontSize: 24, color: D.primary },
   vitalUnit: { fontSize: 13, color: D.onSurfaceVariant },
   vitalFoot: { fontFamily: DF.medium, fontSize: 9, color: D.onSurfaceVariant, marginTop: 6 },
-  trendBadgeGreen: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#f0fdf4', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  trendGreenText: { fontFamily: DF.bold, fontSize: 11, color: D.green },
-  trendBadgeOrange: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#fff7ed', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  trendOrangeText: { fontFamily: DF.bold, fontSize: 11, color: D.orange },
   bmiTrack: { height: 8, backgroundColor: D.surfaceContainer, borderRadius: 999, overflow: 'hidden', position: 'relative', marginTop: 4 },
   bmiGradient: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', backgroundColor: '#4ade80' },
   bmiMarker: { position: 'absolute', left: '62%', top: 0, bottom: 0, width: 3, backgroundColor: D.onSurface, borderRadius: 99 },
@@ -696,19 +782,6 @@ function createStyles(D: DashboardPalette) {
   riskPillText: { fontFamily: DF.bold, fontSize: 9, textTransform: 'uppercase' },
   ghostBtn: { marginTop: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: D.surfaceContainer, alignItems: 'center' },
   ghostBtnText: { fontFamily: DF.bold, fontSize: 11, color: D.onSurfaceVariant },
-  glucoseHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-  glucoseValue: { fontFamily: DF.bold, fontSize: 28, color: D.primary, marginTop: 2 },
-  glucoseSub: { fontFamily: DF.medium, fontSize: 10, color: D.onSurfaceVariant },
-  glucoseIcon: { padding: 10, borderRadius: 999, backgroundColor: 'rgba(224,64,160,0.1)' },
-  barChart: { flexDirection: 'row', alignItems: 'flex-end', height: 80, gap: 4, marginTop: 8 },
-  bar: { flex: 1, borderRadius: 999, minHeight: 8 },
-  dayLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  dayLabel: { fontFamily: DF.bold, fontSize: 9, color: D.onSurfaceVariant, textTransform: 'uppercase' },
-  chipRow: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
-  chipGreen: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#dcfce7' },
-  chipGreenText: { fontFamily: DF.bold, fontSize: 9, color: D.green },
-  chipOrange: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#ffedd5' },
-  chipOrangeText: { fontFamily: DF.bold, fontSize: 9, color: D.orange },
   lifeRow: { marginBottom: 14 },
   lifeHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   lifeLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -763,6 +836,19 @@ function createStyles(D: DashboardPalette) {
   labHighlight: { backgroundColor: 'rgba(224,64,160,0.05)', borderWidth: 1, borderColor: 'rgba(224,64,160,0.1)' },
   labTitle: { fontFamily: DF.bold, fontSize: 12, color: D.onSurface },
   labDate: { fontFamily: DF.medium, fontSize: 9, color: D.onSurfaceVariant, marginTop: 2 },
+  labUploadLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 4,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,150,204,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,150,204,0.2)',
+  },
+  labUploadLinkText: { fontFamily: DF.bold, fontSize: 11, color: D.tertiary },
   insightRow: { flexDirection: 'row', gap: 8, padding: 8, borderRadius: 12, marginBottom: 8 },
   insightDot: { width: 6, height: 6, borderRadius: 3, marginTop: 4 },
   insightText: { flex: 1, fontFamily: DF.medium, fontSize: 10, color: D.onSurfaceVariant, lineHeight: 15 },

@@ -1,4 +1,4 @@
-"""Map OCR raw text to structured lab fields (glucose/HbA1c intentionally skipped)."""
+"""Map OCR raw text to structured lab fields (glucose/insulin intentionally skipped)."""
 
 from __future__ import annotations
 
@@ -13,12 +13,11 @@ LAB_FIELDS = (
     "systolic_bp",
     "diastolic_bp",
     "heart_rate",
+    "hba1c",
 )
 
 IGNORED_PATTERNS = (
     r"\b(fasting\s+)?glucose\b",
-    r"\bhba1c\b",
-    r"\bhb\s*a1c\b",
     r"\binsulin\b",
 )
 
@@ -33,6 +32,10 @@ FIELD_RULES: List[Tuple[str, re.Pattern[str]]] = [
 ]
 
 NUMBER_RE = re.compile(r"(\d{2,3}(?:\.\d+)?)")
+HBA1C_LINE_RE = re.compile(
+    r"\b(?:hba1c|hb\s*a1c|hemoglobin\s+a1c|a1c)\b[^0-9]{0,20}(\d{1,2}(?:\.\d)?)",
+    re.I,
+)
 
 BP_PAIR_RE = re.compile(
     r"(?:blood\s+pressure|bp)\s*[:\-]?\s*(\d{2,3})\s*[/\\]\s*(\d{2,3})",
@@ -44,15 +47,23 @@ def _line_ignored(line: str) -> bool:
     return any(re.search(pat, line, re.I) for pat in IGNORED_PATTERNS)
 
 
-def _extract_number_after_label(line: str, label_pattern: re.Pattern[str]) -> Optional[Tuple[float, float]]:
+def _extract_number_after_label(
+    line: str,
+    label_pattern: re.Pattern[str],
+    *,
+    number_pattern: re.Pattern[str] = NUMBER_RE,
+    value_range: Optional[Tuple[float, float]] = None,
+) -> Optional[Tuple[float, float]]:
     if _line_ignored(line):
         return None
     if not label_pattern.search(line):
         return None
-    nums = NUMBER_RE.findall(line)
+    nums = number_pattern.findall(line)
     if not nums:
         return None
     value = float(nums[0])
+    if value_range and not (value_range[0] <= value <= value_range[1]):
+        return None
     conf = 0.92 if len(nums) == 1 else 0.78
     return value, conf
 
@@ -73,6 +84,11 @@ def parse_lab_text(raw_text: str) -> Dict[str, Dict[str, Any]]:
         sys_v, dia_v = float(match.group(1)), float(match.group(2))
         results["systolic_bp"] = {"value": sys_v, "confidence": 0.9, "status": "ok"}
         results["diastolic_bp"] = {"value": dia_v, "confidence": 0.9, "status": "ok"}
+
+    for match in HBA1C_LINE_RE.finditer(raw_text):
+        value = float(match.group(1))
+        if 4.0 <= value <= 14.0:
+            results["hba1c"] = {"value": value, "confidence": 0.92, "status": "ok"}
 
     for line in lines:
         for field, pattern in FIELD_RULES:

@@ -4,6 +4,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Edit3, Bell, Shield, HelpCircle, Settings } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLogoutAndRedirect } from '../../hooks/useLogoutAndRedirect';
+import { useNavigateToLabUpload } from '../../hooks/useNavigateToLabUpload';
 import { useTheme } from '../../contexts/ThemeContext';
 import { apiClient } from '../../config/api';
 import { googleAuthService } from '../../services/googleAuthService';
@@ -22,6 +23,7 @@ const menuItems = [
 export default function ProfileScreen() {
   const { user, isAuthenticated, isLoading: authIsLoading, refreshUser, loginWithGoogle } = useAuth();
   const handleLogout = useLogoutAndRedirect();
+  const navigateToLabUpload = useNavigateToLabUpload();
   const { theme, toggleTheme } = useTheme();
   const router = useRouter();
 
@@ -293,7 +295,7 @@ export default function ProfileScreen() {
       menuItems={menuItems}
       profileCompletenessPct={profileCompletenessPct}
       labUploadPending={user?.lab_upload_pending}
-      onUploadLab={() => router.push('/onboarding/lab-upload' as never)}
+      onUploadLab={navigateToLabUpload}
     />
   );
 }

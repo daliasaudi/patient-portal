@@ -592,6 +592,8 @@ async def complete_lab_data(
         ldl_cholesterol=payload.ldl_cholesterol,
         hdl_cholesterol=payload.hdl_cholesterol,
         triglycerides=payload.triglycerides,
+        hba1c=payload.hba1c,
+        hematocrit=prev.hematocrit,
         source_lab_upload_id=payload.source_lab_upload_id,
         partial=False,
     )

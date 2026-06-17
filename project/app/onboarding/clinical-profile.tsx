@@ -22,6 +22,8 @@ import {
 import { resolveOnboardingRoute } from '../../utils/resolveOnboardingRoute';
 import { useOnboardingNav } from '../../utils/useOnboardingNav';
 import { authService } from '../../services/authService';
+import { useResponsive } from '../../hooks/useResponsive';
+import { onboardingScrollContent } from '../../utils/responsiveStyles';
 
 const FONT = { bold: 'DMSans_700Bold', medium: 'DMSans_500Medium' };
 
@@ -56,6 +58,7 @@ export default function ClinicalProfileScreen() {
   const router = useRouter();
   const { refreshUser } = useAuth();
   const { goBack, canGoBack, stepInfo } = useOnboardingNav('clinical-profile');
+  const { isMd } = useResponsive();
   const [diabetesType, setDiabetesType] = useState<string | null>(null);
   const [yearDx, setYearDx] = useState('');
   const [onInsulin, setOnInsulin] = useState<boolean | null>(null);
@@ -122,7 +125,7 @@ export default function ClinicalProfileScreen() {
         <View style={styles.headerBtn} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, onboardingScrollContent(isMd)]}>
         <Text style={styles.title}>Diabetes clinical facts</Text>
         <Text style={styles.subtitle}>Group 2 — used for complication risk and your medical record.</Text>
 
@@ -198,7 +201,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 },
   headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontFamily: FONT.bold, fontSize: 16, color: C.onSurface },
-  scroll: { padding: 24, gap: 12, paddingBottom: 48 },
+  scroll: { gap: 12 },
   title: { fontFamily: FONT.bold, fontSize: 24, color: C.onSurface },
   subtitle: { fontFamily: FONT.medium, fontSize: 14, color: C.onSurfaceVariant, marginBottom: 8 },
   label: { fontFamily: FONT.bold, fontSize: 13, color: C.onSurfaceVariant, marginTop: 4 },

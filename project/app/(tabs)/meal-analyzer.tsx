@@ -8,7 +8,6 @@ import {
   Modal,
   Alert,
   Image,
-  useWindowDimensions,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -36,6 +35,7 @@ import {
   mediaTypeFromMime,
   normalizeBase64,
 } from '../../services/mealAnalyzerService';
+import { useResponsive } from '../../hooks/useResponsive';
 
 const LOADING_MESSAGES = [
   'Validating carbs…',
@@ -87,8 +87,7 @@ export default function MealAnalyzerScreen() {
   const router = useRouter();
   const D = useD();
   const styles = useDashboardStyles(createStyles);
-  const { width } = useWindowDimensions();
-  const isWide = width >= 760;
+  const { isMd: isWide } = useResponsive();
 
   const [currentGlucose, setCurrentGlucose] = useState('110');
   const [mealKey, setMealKey] = useState<(typeof MEAL_KEYS)[number]>('dinner');

@@ -8,7 +8,7 @@ import requests
 import json
 
 from database import get_db, create_tables
-from models import User, Appointment as AppointmentModel, MedicalRecord as MedicalRecordModel, Medication as MedicationModel, Message as MessageModel, ChatSession as ChatSessionModel, ChatMessage as ChatMessageModel
+from models import User, Appointment as AppointmentModel, MedicalRecord as MedicalRecordModel, Medication as MedicationModel, Message as MessageModel, ChatSession as ChatSessionModel, ChatMessage as ChatMessageModel, PatientMeasurement
 from schemas import (
     UserCreate, User as UserSchema, UserUpdate, PasswordChange,
     OnboardingDemographicsUpdate,
@@ -35,6 +35,8 @@ import glucose_validation
 import glucose_ml_service
 import dexcom_integration
 from lab_onboarding import router as lab_onboarding_router
+from glucose_readings_router import router as glucose_readings_router
+from water_intake_router import router as water_intake_router
 
 # =================================================================
 # GLOBAL API CONFIGURATION
@@ -49,9 +51,9 @@ app = FastAPI(
 @app.on_event("startup")
 async def startup_event():
     if settings.deepseek_api_key:
-        print(f"✓ DeepSeek API key loaded (length: {len(settings.deepseek_api_key)})")
+        print(f"OK: DeepSeek API key loaded (length: {len(settings.deepseek_api_key)})")
     else:
-        print("✗ WARNING: DeepSeek API key is not set! Check your .env file.")
+        print("WARNING: DeepSeek API key is not set! Check your .env file.")
 
 # CORS middleware
 app.add_middleware(
@@ -66,6 +68,8 @@ app.add_middleware(
 create_tables()
 
 app.include_router(lab_onboarding_router)
+app.include_router(glucose_readings_router)
+app.include_router(water_intake_router)
 
 # Root endpoint
 @app.get("/")
@@ -364,10 +368,28 @@ async def get_dashboard_data(
     ).count()
     
     # Calculate health metrics
+    current_measurement = (
+        db.query(PatientMeasurement)
+        .filter(
+            PatientMeasurement.patient_id == current_user.id,
+            PatientMeasurement.is_current.is_(True),
+        )
+        .order_by(PatientMeasurement.created_at.desc())
+        .first()
+    )
+    hba1c_value = current_measurement.hba1c if current_measurement else None
+    hba1c_tested_at = None
+    if current_measurement and hba1c_value is not None:
+        tested = current_measurement.measured_at or current_measurement.created_at
+        if tested:
+            hba1c_tested_at = tested.isoformat()
+
     health_metrics = {
         "blood_type": current_user.blood_type,
         "bmi": current_user.bmi or None,
         "blood_pressure": current_user.blood_pressure or None,
+        "hba1c": hba1c_value,
+        "hba1c_tested_at": hba1c_tested_at,
         "total_appointments": len(upcoming_appointments),
         "active_medications": len(current_medications),
         "unread_messages": unread_messages

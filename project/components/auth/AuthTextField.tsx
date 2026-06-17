@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, StyleSheet, TextInputProps } from 'react-native';
 import { AuthColors as C, AuthFont as F } from '../../constants/AuthColors';
+import { textInputInnerStyle } from '../../utils/textInputStyles';
 
 type Props = TextInputProps & {
   icon: React.ReactNode;
@@ -50,5 +51,6 @@ const styles = StyleSheet.create({
     fontFamily: F.medium,
     fontSize: 15,
     color: C.onSurface,
+    ...textInputInnerStyle,
   },
 });
